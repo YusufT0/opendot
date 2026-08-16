@@ -1,6 +1,6 @@
 """Tests for agent configuration defaults and env-var overrides."""
 
-from opendot.agent.config import AgentConfig, _max_retries, _max_steps
+from opendot.agent.config import AgentConfig, _max_retries, _max_steps, _max_tokens, _max_usd
 
 
 def test_max_steps_default_when_unset(monkeypatch):
@@ -80,3 +80,64 @@ def test_agent_config_explicit_max_retries_overrides_env(monkeypatch):
     monkeypatch.setenv("OPENDOT_MAX_RETRIES", "999")
     cfg = AgentConfig(max_retries=1)
     assert cfg.max_retries == 1
+
+
+def test_max_usd_default_when_unset(monkeypatch):
+    """Without OPENDOT_MAX_USD, the spend cap stays at None (unlimited)."""
+    monkeypatch.delenv("OPENDOT_MAX_USD", raising=False)
+    assert _max_usd() is None
+
+
+def test_max_usd_honors_valid_env_override(monkeypatch):
+    monkeypatch.setenv("OPENDOT_MAX_USD", "5.50")
+    assert _max_usd() == 5.5
+
+
+def test_max_usd_falls_back_on_invalid_or_nonpositive(monkeypatch):
+    """Non-numeric and non-positive values fall back to None (unlimited)."""
+    for bad in ("not-a-number", "0", "-3"):
+        monkeypatch.setenv("OPENDOT_MAX_USD", bad)
+        assert _max_usd() is None, f"{bad!r} should fall back to None"
+
+
+def test_max_tokens_default_when_unset(monkeypatch):
+    """Without OPENDOT_MAX_TOKENS, the token cap stays at None (unlimited)."""
+    monkeypatch.delenv("OPENDOT_MAX_TOKENS", raising=False)
+    assert _max_tokens() is None
+
+
+def test_max_tokens_honors_valid_env_override(monkeypatch):
+    monkeypatch.setenv("OPENDOT_MAX_TOKENS", "50000")
+    assert _max_tokens() == 50000
+
+
+def test_max_tokens_falls_back_on_invalid_or_nonpositive(monkeypatch):
+    """Non-integer and non-positive values fall back to None (unlimited)."""
+    for bad in ("not-a-number", "0", "-1"):
+        monkeypatch.setenv("OPENDOT_MAX_TOKENS", bad)
+        assert _max_tokens() is None, f"{bad!r} should fall back to None"
+
+
+def test_agent_config_budget_defaults_when_unset(monkeypatch):
+    monkeypatch.delenv("OPENDOT_MAX_USD", raising=False)
+    monkeypatch.delenv("OPENDOT_MAX_TOKENS", raising=False)
+    cfg = AgentConfig()
+    assert cfg.max_usd is None
+    assert cfg.max_tokens is None
+
+
+def test_agent_config_picks_up_budget_env_vars(monkeypatch):
+    monkeypatch.setenv("OPENDOT_MAX_USD", "2.75")
+    monkeypatch.setenv("OPENDOT_MAX_TOKENS", "100000")
+    cfg = AgentConfig()
+    assert cfg.max_usd == 2.75
+    assert cfg.max_tokens == 100000
+
+
+def test_agent_config_explicit_budget_overrides_env(monkeypatch):
+    """Values passed at construction time take precedence over the env defaults."""
+    monkeypatch.setenv("OPENDOT_MAX_USD", "999")
+    monkeypatch.setenv("OPENDOT_MAX_TOKENS", "999999")
+    cfg = AgentConfig(max_usd=1.0, max_tokens=100)
+    assert cfg.max_usd == 1.0
+    assert cfg.max_tokens == 100
